@@ -13,6 +13,7 @@ export default function Home() {
   const [rotationStats, setRotationStats] = useState({ alive: 0, dead: 0 });
   const [targetUrl, setTargetUrl] = useState('https://myhiddenlinks.com/170');
   const [running, setRunning] = useState(false);
+  const [backgroundMode, setBackgroundMode] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [logs, setLogs] = useState<{ msg: string, type: 'info' | 'success' | 'err' }[]>([]);
 
@@ -78,43 +79,32 @@ export default function Home() {
   };
 
   const handleStartTraffic = async () => {
-    if (!validProxies.length) return alert('No valid proxies available');
+    if (!proxyInput.trim()) return alert('Please enter or load proxies first');
+
     setRunning(true);
-    addLog(`🚀 Starting traffic generation to ${targetUrl}`, 'info');
+    setBackgroundMode(true);
+    addLog(`🚀 Starting background traffic generation to ${targetUrl}`, 'info');
+    addLog(`📤 Sending ${proxyInput.split('\n').filter(l => l.trim()).length} proxies to server...`, 'info');
 
-    for (const res of validProxies) {
-      if (!running) break;
-      addLog(`🌐 Visiting with [${res.proxy.host}]...`, 'info');
-      const start = Date.now();
-      try {
-        const response = await axios.post('/api/click', {
-          proxy: res.proxy.raw,
-          targetUrl
-        });
-
-        const latency = Date.now() - start;
-        if (response.data.success) {
-          addLog(`✅ Success! Final URL: ${response.data.finalUrl}`, 'success');
-          // Update health in local results state
-          setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, successes: (r as any).successes + 1 || 1 } : r));
-        } else {
-          addLog(`❌ Failed: ${response.data.error}`, 'err');
-          setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, fails: (r as any).fails + 1 || 1 } : r));
-        }
-      } catch (error: any) {
-        addLog(`❌ Error: ${error.message}`, 'err');
-        setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, fails: (r as any).fails + 1 || 1 } : r));
-      }
-
-      // Update Rotation Stats
-      const current = results.filter(r => r.isValid);
-      setRotationStats({
-        alive: current.filter(r => !((r as any).fails >= 3)).length,
-        dead: current.filter(r => (r as any).fails >= 3).length
+    try {
+      const response = await axios.post('/api/traffic/start', {
+        proxies: proxyInput,
+        targetUrl
       });
+
+      if (response.data.success) {
+        addLog(`✅ Server accepted task! Clicks are now running in the background.`, 'success');
+        addLog(`💡 You can close this window, the work will continue.`, 'info');
+      } else {
+        addLog(`❌ Server error: ${response.data.error}`, 'err');
+        setRunning(false);
+        setBackgroundMode(false);
+      }
+    } catch (error: any) {
+      addLog(`❌ Failed to start background task: ${error.message}`, 'err');
+      setRunning(false);
+      setBackgroundMode(false);
     }
-    setRunning(false);
-    addLog(`🏁 Finished traffic batch`, 'info');
   };
 
   const validProxies = results.filter(r => r.isValid);
@@ -137,6 +127,12 @@ export default function Home() {
             </div>
           </div>
           <div className="flex gap-4 text-sm font-mono text-neutral-400">
+            {backgroundMode && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30">
+                <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></div>
+                <span className="text-emerald-400">Background Active</span>
+              </div>
+            )}
             <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30">
               <Zap className="w-4 h-4 text-purple-400" />
               <span className="text-purple-300">Pro Mode</span>
@@ -188,8 +184,8 @@ export default function Home() {
             />
             <button
               onClick={handleCheck}
-              disabled={checking}
-              className="w-full py-3 bg-white text-black font-bold rounded-xl hover:bg-neutral-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+              disabled={checking || !proxyInput.trim()}
+              className="w-full py-3 bg-neutral-900 border border-neutral-800 rounded-xl hover:bg-neutral-800 transition-all font-semibold disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {checking ? <Loader2 className="animate-spin w-4 h-4" /> : <Shield className="w-4 h-4" />}
               {checking ? 'Verifying...' : 'Verify Proxies'}
@@ -205,11 +201,11 @@ export default function Home() {
               </h2>
               <button
                 onClick={running ? () => setRunning(false) : handleStartTraffic}
-                disabled={checking || (validProxies.length === 0 && !running)}
+                disabled={checking || (!proxyInput.trim() && !running)}
                 className={`text-xs px-4 py-1.5 rounded-full transition-all flex items-center gap-1 font-bold
-                  ${running
+                   ${running
                     ? 'bg-red-500/20 text-red-400 hover:bg-red-500/30'
-                    : 'bg-purple-500 text-white hover:bg-purple-600'}`}
+                    : 'bg-purple-500 text-white hover:bg-purple-600 shadow-lg shadow-purple-500/20'}`}
               >
                 {running ? <><Loader2 className="animate-spin w-3 h-3" /> Stop</> : <><Play className="w-3 h-3" /> Start Traffic</>}
               </button>
@@ -261,7 +257,7 @@ export default function Home() {
 
         </div>
       </div>
-    </main>
+    </main >
   );
 }
 
