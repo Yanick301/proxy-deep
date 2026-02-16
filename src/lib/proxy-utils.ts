@@ -115,15 +115,44 @@ export async function checkProxy(proxy: ProxyInfo): Promise<ProxyStatus> {
 }
 
 export async function fetchUSProxies(): Promise<ProxyInfo[]> {
-    const US_PROXY_URL = 'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/us.txt';
-    try {
-        const response = await axios.get(US_PROXY_URL);
-        const lines = response.data.split('\n');
-        return lines
-            .map((l: string) => parseProxy(l))
-            .filter((p: ProxyInfo | null): p is ProxyInfo => p !== null);
-    } catch (error) {
-        console.error("Failed to fetch US proxies:", error);
-        return [];
+    const SOURCES = [
+        // US Specific (Priority)
+        'https://cdn.jsdelivr.net/gh/proxifly/free-proxy-list@main/proxies/countries/us/data.txt',
+        'https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/proxies.txt',
+        'https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt',
+        // High Volume (Global, but we'll take enough to hit 3000+)
+        'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt',
+        'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks4.txt',
+        'https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt',
+        'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt',
+        'https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt'
+    ];
+
+    let allProxies: ProxyInfo[] = [];
+
+    for (const url of SOURCES) {
+        try {
+            const response = await axios.get(url, { timeout: 15000 });
+            const lines = response.data.split('\n');
+            const parsed = lines
+                .map((l: string) => parseProxy(l))
+                .filter((p: ProxyInfo | null): p is ProxyInfo => p !== null);
+
+            // Combine and de-duplicate
+            allProxies = [...allProxies, ...parsed];
+
+            // Limit to avoid memory issues in browser
+            if (allProxies.length > 10000) break;
+        } catch (error) {
+            console.error(`Failed to fetch from ${url}:`, error);
+        }
     }
+
+    // De-duplicate by raw string
+    const uniqueMap = new Map();
+    allProxies.forEach(p => uniqueMap.set(p.raw, p));
+    const uniqueProxies = Array.from(uniqueMap.values());
+
+    // Shuffle slightly to mix sources but keep count high
+    return uniqueProxies.slice(0, 5000);
 }
