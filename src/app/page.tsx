@@ -10,6 +10,7 @@ export default function Home() {
   const [checking, setChecking] = useState(false);
   const [results, setResults] = useState<ProxyStatus[]>([]);
   const [stats, setStats] = useState({ total: 0, valid: 0, avgLatency: 0 });
+  const [rotationStats, setRotationStats] = useState({ alive: 0, dead: 0 });
   const [targetUrl, setTargetUrl] = useState('https://myhiddenlinks.com/170');
   const [running, setRunning] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -84,20 +85,33 @@ export default function Home() {
     for (const res of validProxies) {
       if (!running) break;
       addLog(`🌐 Visiting with [${res.proxy.host}]...`, 'info');
+      const start = Date.now();
       try {
         const response = await axios.post('/api/click', {
           proxy: res.proxy.raw,
           targetUrl
         });
 
+        const latency = Date.now() - start;
         if (response.data.success) {
           addLog(`✅ Success! Final URL: ${response.data.finalUrl}`, 'success');
+          // Update health in local results state
+          setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, successes: (r as any).successes + 1 || 1 } : r));
         } else {
           addLog(`❌ Failed: ${response.data.error}`, 'err');
+          setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, fails: (r as any).fails + 1 || 1 } : r));
         }
       } catch (error: any) {
         addLog(`❌ Error: ${error.message}`, 'err');
+        setResults(prev => prev.map(r => r.proxy.raw === res.proxy.raw ? { ...r, fails: (r as any).fails + 1 || 1 } : r));
       }
+
+      // Update Rotation Stats
+      const current = results.filter(r => r.isValid);
+      setRotationStats({
+        alive: current.filter(r => !((r as any).fails >= 3)).length,
+        dead: current.filter(r => (r as any).fails >= 3).length
+      });
     }
     setRunning(false);
     addLog(`🏁 Finished traffic batch`, 'info');
@@ -142,10 +156,11 @@ export default function Home() {
         </header>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <StatCard label="Total Proxies" value={stats.total} icon={<Shield className="text-blue-400" />} />
           <StatCard label="Valid" value={stats.valid} sub={`${Math.round((stats.valid / (stats.total || 1)) * 100)}% Success`} icon={<CheckCircle className="text-emerald-400" />} />
           <StatCard label="Avg Latency" value={`${stats.avgLatency}ms`} icon={<Zap className="text-amber-400" />} />
+          <StatCard label="IP Rotation" value={rotationStats.alive} sub={`${rotationStats.dead} Dead`} icon={<Activity className="text-purple-400" />} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-[600px]">
@@ -226,7 +241,14 @@ export default function Home() {
                   </div>
                   <div className="flex items-center gap-3">
                     {res.isValid && (
-                      <span className="text-neutral-400">{res.proxy.type.toUpperCase()}</span>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-neutral-400">{res.proxy.type.toUpperCase()}</span>
+                        <div className="flex gap-1">
+                          {Array.from({ length: 3 }).map((_, idx) => (
+                            <div key={idx} className={`w-1.5 h-1.5 rounded-full ${idx < ((res as any).fails || 0) ? 'bg-red-500' : 'bg-emerald-500'}`}></div>
+                          ))}
+                        </div>
+                      </div>
                     )}
                     <span className={res.latency && res.latency < 500 ? 'text-emerald-400' : 'text-amber-400'}>
                       {res.latency ? `${res.latency}ms` : 'FAIL'}
