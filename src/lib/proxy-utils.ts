@@ -74,6 +74,7 @@ export async function checkProxy(proxy: ProxyInfo): Promise<ProxyStatus> {
     const start = Date.now();
     const testUrl = 'http://worldtimeapi.org/api/timezone/Etc/UTC'; // Light test
 
+
     const protocols: ProxyType[] = ['http', 'socks5', 'socks4'];
 
     for (const type of protocols) {
@@ -111,4 +112,18 @@ export async function checkProxy(proxy: ProxyInfo): Promise<ProxyStatus> {
         isValid: false,
         error: 'Failed to connect with any supported protocol'
     };
+}
+
+export async function fetchUSProxies(): Promise<ProxyInfo[]> {
+    const US_PROXY_URL = 'https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/us.txt';
+    try {
+        const response = await axios.get(US_PROXY_URL);
+        const lines = response.data.split('\n');
+        return lines
+            .map((l: string) => parseProxy(l))
+            .filter((p: ProxyInfo | null): p is ProxyInfo => p !== null);
+    } catch (error) {
+        console.error("Failed to fetch US proxies:", error);
+        return [];
+    }
 }

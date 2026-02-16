@@ -29,20 +29,32 @@ export async function POST(req: NextRequest) {
         };
 
         // Launch Browser
-        // Local development vs Vercel environment
-        if (process.env.NODE_ENV === 'development') {
-            const localPlaywright = require('playwright');
-            browser = await localPlaywright.chromium.launch({
-                headless: true,
-                proxy: proxyConfig
-            });
-        } else {
-            browser = await playwright.chromium.launch({
-                args: chromium.args,
-                executablePath: await chromium.executablePath(),
-                headless: chromium.headless as boolean,
-                proxy: proxyConfig
-            });
+        // Use Browserless.io (Pro Mode) or Fallback to local/playwright-core
+        const BROWSERLESS_TOKEN = "2TzQuSxU1jPUBwy08905ab71f97ea82f9fa8be5bc7d19448b";
+
+        try {
+            console.log("Connecting to Browserless.io...");
+            // Encode proxy into connection string if needed, but playwright handles it in browser.newContext
+            browser = await playwright.chromium.connectOverCDP(
+                `wss://chrome.browserless.io?token=${BROWSERLESS_TOKEN}&--proxy-server=${parsedProxy.type}://${parsedProxy.host}:${parsedProxy.port}`
+            );
+        } catch (error) {
+            console.error("Browserless connection failed, falling back to local launch:", error);
+            // Local development vs Vercel environment fallback
+            if (process.env.NODE_ENV === 'development') {
+                const localPlaywright = require('playwright');
+                browser = await localPlaywright.chromium.launch({
+                    headless: true,
+                    proxy: proxyConfig
+                });
+            } else {
+                browser = await playwright.chromium.launch({
+                    args: chromium.args,
+                    executablePath: await chromium.executablePath(),
+                    headless: chromium.headless as boolean,
+                    proxy: proxyConfig
+                });
+            }
         }
 
         const context = await browser.newContext({

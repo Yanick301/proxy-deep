@@ -12,6 +12,7 @@ export default function Home() {
   const [stats, setStats] = useState({ total: 0, valid: 0, avgLatency: 0 });
   const [targetUrl, setTargetUrl] = useState('https://myhiddenlinks.com/170');
   const [running, setRunning] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [logs, setLogs] = useState<{ msg: string, type: 'info' | 'success' | 'err' }[]>([]);
 
   const addLog = (msg: string, type: 'info' | 'success' | 'err' = 'info') => {
@@ -57,6 +58,22 @@ export default function Home() {
     }
 
     setChecking(false);
+  };
+
+  const handleFetchProxies = async () => {
+    setFetching(true);
+    addLog('📡 Fetching fresh US residential proxies from GitHub...', 'info');
+    try {
+      const response = await axios.get('/api/proxy/fetch');
+      if (response.data.success) {
+        const proxyStrings = response.data.proxies.map((p: any) => p.raw).join('\n');
+        setProxyInput(proxyStrings);
+        addLog(`✅ Successfully loaded ${response.data.proxies.length} US proxies`, 'success');
+      }
+    } catch (error: any) {
+      addLog(`❌ Failed to fetch proxies: ${error.message}`, 'err');
+    }
+    setFetching(false);
   };
 
   const handleStartTraffic = async () => {
@@ -106,6 +123,10 @@ export default function Home() {
             </div>
           </div>
           <div className="flex gap-4 text-sm font-mono text-neutral-400">
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30">
+              <Zap className="w-4 h-4 text-purple-400" />
+              <span className="text-purple-300">Pro Mode</span>
+            </div>
             <input
               type="text"
               value={targetUrl}
@@ -136,7 +157,13 @@ export default function Home() {
                 <span className="w-2 h-2 rounded-full bg-purple-500"></span>
                 Input Proxies
               </h2>
-              <span className="text-xs text-neutral-500">One per line</span>
+              <button
+                onClick={handleFetchProxies}
+                disabled={fetching}
+                className="text-[10px] uppercase tracking-tighter bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 px-2 py-1 rounded border border-purple-500/20 transition-all"
+              >
+                {fetching ? <Loader2 className="animate-spin w-3 h-3" /> : 'Load US Pro'}
+              </button>
             </div>
             <textarea
               value={proxyInput}
